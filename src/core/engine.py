@@ -176,11 +176,11 @@ class GEEEngine:
         """
 
         TIER_LABELS = {
-            0: "Tidak ada perubahan signifikan",
-            1: "Degradasi vegetasi (pra-bencana)",
-            2: "Destruksi fisik (saat bencana)",
-            3: "Area kritis (compound hotspot)",
-            4: "Terkonfirmasi hidrologis (hotspot utama)",
+            0: "No significant changes",
+            1: "Vegetation degradation (pre-disaster)",
+            2: "Physical destruction (during disaster)",
+            3: "Critical area (compound hotspot)",
+            4: "Hydrologically confirmed (primary hotspot)",
         }
 
         # Urutkan berdasarkan tier

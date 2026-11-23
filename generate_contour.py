@@ -1,14 +1,37 @@
-import ee
+import json
 from datetime import datetime
+from pathlib import Path
+
+import ee
+
 from src.core.engine import GEEEngine
 from src.services.topography_service import TopographyService
 
 
+def load_satellite_roi():
+    roi_path = Path(
+        "data/satellite_monitoring/config/roi/sentinel_monitoring_roi.geojson"
+    )
+
+    if not roi_path.exists():
+        raise FileNotFoundError(f"ROI not found: {roi_path}")
+
+    with roi_path.open("r", encoding="utf-8") as file:
+        geojson = json.load(file)
+
+    feature = geojson["features"][0]
+    return ee.Geometry(feature["geometry"])
+
+
 def main():
 
-    print("[STAGE 0] Loading ROI...")
+    print("[STAGE 0] Initializing Google Earth Engine...")
+    GEEEngine()
 
-    roi = GEEEngine().get_hydro_roi()
+    print("[STAGE 1] Loading ROI...")
+    roi = load_satellite_roi()
+
+    # roi = GEEEngine().get_hydro_roi()
 
     # roi = ee.Geometry.Rectangle(
     #     [
@@ -19,13 +42,23 @@ def main():
     #     ]
     # )
 
+    contour_interval = 10
+
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
 
-    output_dir = f"data/output_topography/{timestamp}"
+    output_dir = f"data/output_topography/contour_{contour_interval}m_{timestamp}"
 
-    topo = TopographyService(roi=roi, output_dir=output_dir)
+    topo = TopographyService(
+        roi=roi,
+        output_dir=output_dir,
+        dem_dataset="USGS/SRTMGL1_003",
+        export_crs="EPSG:32647",
+        scale=30,
+    )
 
-    outputs = topo.run(contour_interval=10)
+    print("[STAGE 2] Generating topographic products...")
+
+    outputs = topo.run(contour_interval=contour_interval)
 
     print("\nGenerated Files:")
 

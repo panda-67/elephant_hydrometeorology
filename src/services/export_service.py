@@ -1,7 +1,9 @@
 import io
 import os
+import shutil
 import zipfile
 from datetime import datetime
+from pathlib import Path
 
 import ee
 import requests
@@ -24,93 +26,203 @@ class ExportAssetsService:
         filename_prefix: str,
         scale: int,
         folder_dest: str,
+        output_path: str | Path | None = None,
+        crs: str = "EPSG:4326",
     ) -> str:
         """
-        Helper untuk mencoba download langsung ke lokal.
-        Mengecek kevalidan file ZIP sebelum diekstrak.
+        Local-first export with automatic Google Drive fallback.
+
+        Returns:
+            LOCAL_SUCCESS: GeoTIFF sudah tersimpan secara lokal.
+            Otherwise: Earth Engine export task ID.
         """
         processed_img = image.toFloat().clip(self.roi)
-        local_tif_path = os.path.join(
-            self.output_dir,
-            f"{filename_prefix}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.tif",
-        )
+
+        if output_path is None:
+            local_tif_path = Path(self.output_dir) / (
+                f"{filename_prefix}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.tif"
+            )
+        else:
+            local_tif_path = Path(output_path)
+
+        local_tif_path.parent.mkdir(parents=True, exist_ok=True)
 
         try:
-            print(f"  [~] Mencoba download langsung ke lokal untuk: {description}...")
+            print(f"  [~] Mencoba download lokal: {description}")
 
-            # Mendapatkan URL download langsung dari GEE
             download_url = processed_img.getDownloadURL(
                 {
                     "scale": scale,
-                    "crs": "EPSG:4326",
+                    "crs": crs,
                     "region": self.roi,
                     "format": "GEO_TIFF",
                 }
             )
 
-            response = requests.get(download_url, timeout=60)
+            response = requests.get(download_url, timeout=300)
+            response.raise_for_status()
 
-            # JIKA GEE MENGEMBALIKAN ERROR (Biasanya dalam bentuk JSON/Text)
-            if response.status_code != 200 or b"error" in response.content[:100]:
-                # Coba decode pesan error dari GEE server
-                try:
-                    error_msg = response.json()["error"]["message"]
-                except Exception:
-                    error_msg = response.text[
-                        :200
-                    ]  # Ambil potongan teks jika bukan JSON
-                raise Exception(f"GEE Server Error: {error_msg}")
+            content = response.content
 
-            # KONDISI 1: Respons berupa raw GeoTIFF langsung (Mengecek Magic Bytes TIFF)
-            # 'II*\x00' (Little Endian) atau 'MM\x00*' (Big Endian)
-            if response.content[:4] in [
+            # Raw GeoTIFF
+            tiff_signatures = (
                 b"II*\x00",
                 b"MM\x00*",
-                b"II\x2a\x00",
-                b"MM\x00\x2a",
-            ]:
-                with open(local_tif_path, "wb") as f:
-                    f.write(response.content)
-                print(
-                    f"    ✅ [LOKAL SUKSES] File GeoTIFF langsung disimpan di: {local_tif_path}"
-                )
-                return "LOCAL_SUCCESS"
-
-            # KONDISI 2: Respons berupa pembungkus ZIP standar GEE
-            elif zipfile.is_zipfile(io.BytesIO(response.content)):
-                with zipfile.ZipFile(io.BytesIO(response.content)) as z:
-                    for file_info in z.infolist():
-                        if file_info.filename.endswith(".tif"):
-                            file_info.filename = f"{filename_prefix}.tif"
-                            z.extract(file_info, self.output_dir)
-                print(f"    ✅ [LOKAL SUKSES] File ZIP diekstrak ke: {local_tif_path}")
-
-                return "LOCAL_SUCCESS"
-
-            else:
-                raise Exception(
-                    "Format respons tidak dikenali (bukan RAW TIF ataupun ZIP)."
-                )
-
-        except Exception as e:
-            # Sekarang Anda akan melihat alasan REAL mengapa dia dialihkan ke Drive
-            print(f"    ⚠️ [DOWNLOAD LOKAL GAGAL] Alasan: {str(e)}")
-            print(
-                f"    🔄 [FALLBACK] Mengalihkan ekspor {description} ke Google Drive Task..."
             )
 
-            filename = f"{filename_prefix}_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+            if content[:4] in tiff_signatures:
+                with local_tif_path.open("wb") as stream:
+                    stream.write(content)
+
+            # ZIP containing GeoTIFF
+            elif zipfile.is_zipfile(io.BytesIO(content)):
+                with zipfile.ZipFile(io.BytesIO(content)) as archive:
+                    tif_members = [
+                        name
+                        for name in archive.namelist()
+                        if name.lower().endswith((".tif", ".tiff"))
+                    ]
+
+                    if not tif_members:
+                        raise RuntimeError("Respons ZIP tidak mengandung file GeoTIFF.")
+
+                    # Simpan GeoTIFF pertama dengan nama target.
+                    with archive.open(tif_members[0]) as source:
+                        with local_tif_path.open("wb") as destination:
+                            shutil.copyfileobj(source, destination)
+
+            else:
+                raise RuntimeError(
+                    "Format respons tidak dikenali: bukan GeoTIFF atau ZIP."
+                )
+
+            if not local_tif_path.exists() or local_tif_path.stat().st_size == 0:
+                raise RuntimeError("File lokal tidak terbentuk atau kosong.")
+
+            print(f"    [LOCAL SUCCESS] {local_tif_path}")
+            return "LOCAL_SUCCESS"
+
+        except Exception as exc:
+            # Hapus file parsial jika unduhan lokal gagal.
+            if local_tif_path.exists():
+                local_tif_path.unlink()
+
+            print(f"    [LOCAL DOWNLOAD FAILED] {exc}")
+            print(f"    [FALLBACK] Mengirim ekspor ke Google Drive: {description}")
+
+            filename = filename_prefix
+
             task = ee.batch.Export.image.toDrive(
                 image=processed_img,
                 description=description,
                 folder=folder_dest,
                 fileNamePrefix=filename,
                 scale=scale,
+                crs=crs,
                 region=self.roi,
                 maxPixels=1e13,
+                fileFormat="GeoTIFF",
             )
+
             task.start()
+
+            print(f"    [DRIVE TASK SUBMITTED] Task ID: {task.id}")
             return task.id
+
+    # def _smart_export_image(
+    #     self,
+    #     image: ee.Image,
+    #     description: str,
+    #     filename_prefix: str,
+    #     scale: int,
+    #     folder_dest: str,
+    # ) -> str:
+    #     """
+    #     Helper untuk mencoba download langsung ke lokal.
+    #     Mengecek kevalidan file ZIP sebelum diekstrak.
+    #     """
+    #     processed_img = image.toFloat().clip(self.roi)
+    #     local_tif_path = os.path.join(
+    #         self.output_dir,
+    #         f"{filename_prefix}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.tif",
+    #     )
+    #
+    #     try:
+    #         print(f"  [~] Mencoba download langsung ke lokal untuk: {description}...")
+    #
+    #         # Mendapatkan URL download langsung dari GEE
+    #         download_url = processed_img.getDownloadURL(
+    #             {
+    #                 "scale": scale,
+    #                 "crs": "EPSG:4326",
+    #                 "region": self.roi,
+    #                 "format": "GEO_TIFF",
+    #             }
+    #         )
+    #
+    #         response = requests.get(download_url, timeout=60)
+    #
+    #         # JIKA GEE MENGEMBALIKAN ERROR (Biasanya dalam bentuk JSON/Text)
+    #         if response.status_code != 200 or b"error" in response.content[:100]:
+    #             # Coba decode pesan error dari GEE server
+    #             try:
+    #                 error_msg = response.json()["error"]["message"]
+    #             except Exception:
+    #                 error_msg = response.text[
+    #                     :200
+    #                 ]  # Ambil potongan teks jika bukan JSON
+    #             raise Exception(f"GEE Server Error: {error_msg}")
+    #
+    #         # KONDISI 1: Respons berupa raw GeoTIFF langsung (Mengecek Magic Bytes TIFF)
+    #         # 'II*\x00' (Little Endian) atau 'MM\x00*' (Big Endian)
+    #         if response.content[:4] in [
+    #             b"II*\x00",
+    #             b"MM\x00*",
+    #             b"II\x2a\x00",
+    #             b"MM\x00\x2a",
+    #         ]:
+    #             with open(local_tif_path, "wb") as f:
+    #                 f.write(response.content)
+    #             print(
+    #                 f"    ✅ [LOKAL SUKSES] File GeoTIFF langsung disimpan di: {local_tif_path}"
+    #             )
+    #             return "LOCAL_SUCCESS"
+    #
+    #         # KONDISI 2: Respons berupa pembungkus ZIP standar GEE
+    #         elif zipfile.is_zipfile(io.BytesIO(response.content)):
+    #             with zipfile.ZipFile(io.BytesIO(response.content)) as z:
+    #                 for file_info in z.infolist():
+    #                     if file_info.filename.endswith(".tif"):
+    #                         file_info.filename = f"{filename_prefix}.tif"
+    #                         z.extract(file_info, self.output_dir)
+    #             print(f"    ✅ [LOKAL SUKSES] File ZIP diekstrak ke: {local_tif_path}")
+    #
+    #             return "LOCAL_SUCCESS"
+    #
+    #         else:
+    #             raise Exception(
+    #                 "Format respons tidak dikenali (bukan RAW TIF ataupun ZIP)."
+    #             )
+    #
+    #     except Exception as e:
+    #         # Sekarang Anda akan melihat alasan REAL mengapa dia dialihkan ke Drive
+    #         print(f"    ⚠️ [DOWNLOAD LOKAL GAGAL] Alasan: {str(e)}")
+    #         print(
+    #             f"    🔄 [FALLBACK] Mengalihkan ekspor {description} ke Google Drive Task..."
+    #         )
+    #
+    #         filename = f"{filename_prefix}_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+    #         task = ee.batch.Export.image.toDrive(
+    #             image=processed_img,
+    #             description=description,
+    #             folder=folder_dest,
+    #             fileNamePrefix=filename,
+    #             scale=scale,
+    #             region=self.roi,
+    #             maxPixels=1e13,
+    #         )
+    #         task.start()
+    #         return task.id
 
     def export_forensic_rasters(
         self, pipelines: tuple, scale_s2: int = 10, scale_terrain: int = 30

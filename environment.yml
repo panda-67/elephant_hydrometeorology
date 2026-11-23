@@ -2,7 +2,7 @@ name: geo-forensic-env
 channels:
   - conda-forge
 dependencies:
-  - python=3.11
+  - python=3.12
   - earthengine-api
   - geemap
   - google-api-python-client

@@ -30,7 +30,7 @@ class HydrologyModeler:
         }
 
     # =========================================================================
-    # SCS-CN COMPONENT (Curve Number Spasial)
+    # SCS-CN COMPONENT (Curve Number Spatial)
     # =========================================================================
 
     def worldcover_to_cn(self, landcover: ee.Image) -> ee.Image:

@@ -123,9 +123,9 @@ plot <- ggplot(
   # ----------------------------------------------------------
 
   labs(
-    title = "Distirbusi Area berdasarkan Tier Bukti Kausal",
+    title = "Distribution of Areas by Tier of Causal Evidence",
     subtitle = paste0(
-      "Total area studi = ",
+      "Total study area = ",
       number(
         total_roi,
         accuracy = 0.01,
@@ -149,7 +149,7 @@ plot <- ggplot(
   theme(
     # Title
     plot.title = element_text(
-      size = 15,
+      size = 13,
       face = "bold",
       colour = "black",
       margin = margin(
@@ -237,8 +237,8 @@ dir.create(
 ggsave(
   "results/figures/causal_evidence_tier_distribution.pdf",
   plot = plot,
-  width = 180,
-  height = 115,
+  width = 220,
+  height = 118,
   units = "mm",
   device = cairo_pdf
 )
@@ -247,9 +247,9 @@ ggsave(
 ggsave(
   "results/figures/causal_evidence_tier_distribution.png",
   plot = plot,
-  width = 180,
-  height = 115,
+  width = 220,
+  height = 118,
   units = "mm",
-  dpi = 600,
+  dpi = 900,
   bg = "white"
 )

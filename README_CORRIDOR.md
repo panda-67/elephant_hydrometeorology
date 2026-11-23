@@ -831,6 +831,19 @@ python -m py.corridor.cost_distance
 python -m py.corridor.cost_distance_qa
 
 python -m py.corridor.potential
+
+python -m py.corridor.flood_connectivity
+python -m py.corridor.flood_connectivity_qa
+
+python -m py.corridor.circuit_theory
+python -m py.corridor.validate_circuit_rasters
+
+python -m py.corridor.connectivity_synthesis
+python -m py.corridor.connectivity_evidence
+
+python -m py.corridor.raster_grid_aligner
+python -m py.corridor.spatial_analysis
+
 ```
 
 Tidak terdapat tahap stack/resampling terpisah dalam pipeline.
