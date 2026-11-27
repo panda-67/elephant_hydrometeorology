@@ -1,23 +1,42 @@
 name: geo-forensic-env
+
 channels:
   - conda-forge
+
 dependencies:
   - python=3.12
+
+  # Google Earth Engine
   - earthengine-api
   - geemap
+
+  # Google Drive API & OAuth 2.0
   - google-api-python-client
+  - google-auth
+  - google-auth-oauthlib
+  - google-auth-httplib2
+
+  # Cryptography & HTTP
   - pycryptodome
   - requests
+
+  # Data processing
   - pandas
   - numpy
   - scipy
+
+  # Machine learning & image processing
   - scikit-learn
   - scikit-image
+
+  # Geospatial analysis
   - whitebox
   - whiteboxgui
   - rasterio
   - geopandas
   - shapely
+
+  # Configuration & validation
   - python-dotenv
   - pydantic
   - pydantic-settings

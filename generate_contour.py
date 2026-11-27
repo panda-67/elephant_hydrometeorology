@@ -29,9 +29,9 @@ def main():
     GEEEngine()
 
     print("[STAGE 1] Loading ROI...")
-    roi = load_satellite_roi()
+    # roi = load_satellite_roi()
 
-    # roi = GEEEngine().get_hydro_roi()
+    roi = GEEEngine().get_hydro_roi()
 
     # roi = ee.Geometry.Rectangle(
     #     [
@@ -42,7 +42,7 @@ def main():
     #     ]
     # )
 
-    contour_interval = 10
+    contour_interval = 25
 
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
 

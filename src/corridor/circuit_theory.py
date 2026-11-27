@@ -44,6 +44,7 @@ class CircuitTheory:
             "-std=c++17",
             "-O3",
             "-march=native",
+            "-fopenmp",
         ]
 
     def _validate_inputs(self) -> None:
@@ -245,6 +246,8 @@ class CircuitTheory:
             str(self.tolerance),
             "--max-iterations",
             str(self.max_iterations),
+            "--threads",
+            "4",
         ]
 
     def run(self, force_build: bool | None = None) -> None:

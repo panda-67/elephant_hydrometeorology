@@ -173,27 +173,59 @@ class ConnectivityLossThresholdSynthesis:
         domain_prevalence_pixels: float,
         domain_prevalence_area: float,
     ) -> dict:
-        selected = mask & reference
+        """Summarize threshold exceedance relative to the full feature."""
+
+        # Complete feature denominator
+        feature_mask = reference
+        feature_pixels = int(feature_mask.sum())
+        feature_area_ha = float(pixel_area_ha[feature_mask].sum())
+
+        # Selected cells exceeding the current threshold
+        selected = mask & feature_mask
         count = int(selected.sum())
         area_ha = float(pixel_area_ha[selected].sum())
 
-        reference_count = int(reference.sum())
-        reference_area = float(pixel_area_ha[reference].sum())
+        # All cells with positive connectivity loss
+        positive_loss = feature_mask & (loss > 0)
+        positive_pixels = int(positive_loss.sum())
+        positive_area_ha = float(pixel_area_ha[positive_loss].sum())
 
         selected_loss = loss[selected]
 
-        pct_pixels = count / reference_count * 100 if reference_count else 0.0
-        pct_area = area_ha / reference_area * 100 if reference_area else 0.0
+        # Percentages relative to the complete feature
+        pct_pixels = count / feature_pixels * 100 if feature_pixels else 0.0
 
+        pct_area = area_ha / feature_area_ha * 100 if feature_area_ha else 0.0
+
+        positive_pct_pixels = (
+            positive_pixels / feature_pixels * 100 if feature_pixels else 0.0
+        )
+
+        positive_pct_area = (
+            positive_area_ha / feature_area_ha * 100 if feature_area_ha else 0.0
+        )
+
+        # Prevalence within the complete analysis domain
         prevalence_pixels = count / domain_pixels * 100 if domain_pixels else 0.0
+
         prevalence_area = area_ha / domain_area_ha * 100 if domain_area_ha else 0.0
 
         return {
             "feature": name,
+            # Complete feature denominator
+            "feature_total_pixels": feature_pixels,
+            "feature_total_area_ha": feature_area_ha,
+            # Positive connectivity loss (> 0)
+            "loss_positive_pixels": positive_pixels,
+            "loss_positive_area_ha": positive_area_ha,
+            "loss_positive_percent": positive_pct_pixels,
+            "loss_positive_area_percent": positive_pct_area,
+            # Current percentile exceedance
             "pixels": count,
             "area_ha": area_ha,
             "percent_of_feature_pixels": pct_pixels,
             "percent_of_feature_area": pct_area,
+            # Analysis-domain prevalence
             "percent_of_analysis_domain_pixels": prevalence_pixels,
             "percent_of_analysis_domain_area": prevalence_area,
             "domain_prevalence_pixels_percent": domain_prevalence_pixels,
@@ -328,6 +360,12 @@ class ConnectivityLossThresholdSynthesis:
                 "loss_max": float(np.max(domain_loss)),
                 "loss_mean": float(np.mean(domain_loss)),
                 "loss_median": float(np.median(domain_loss)),
+                "feature_statistics": {
+                    "denominator": "all valid cells within each feature",
+                    "positive_loss_definition": "loss > 0",
+                    "percentile_exceedance_definition": "loss >= global percentile threshold",
+                    "percentile_reference": "shared analysis domain",
+                },
             },
             "thresholds": {},
             "features": {},

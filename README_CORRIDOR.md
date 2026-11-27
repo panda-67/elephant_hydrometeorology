@@ -511,7 +511,7 @@ Bobot:
 elevation         = 0.08
 slope             = 0.12
 landcover         = 0.30
-distance_to_water = 030
+distance_to_water = 0.30
 NDVI              = 0.20
 ─────────────────────────
 total             = 1.00
@@ -844,6 +844,7 @@ python -m py.corridor.connectivity_evidence
 python -m py.corridor.raster_grid_aligner
 python -m py.corridor.spatial_analysis
 
+python -m py.corridor.connectivity_loss_threshold_synthesis
 ```
 
 Tidak terdapat tahap stack/resampling terpisah dalam pipeline.
